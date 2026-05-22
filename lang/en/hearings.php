@@ -1,0 +1,135 @@
+<?php
+
+return [
+    'title' => 'Hearings Management',
+    'ai_auto_scheduled_title' => 'AI Auto-Scheduled Hearing',
+    'subtitle' => 'Track and manage all court sessions and procedural hearings.',
+    'create_subtitle' => 'Schedule a new court session for a legal case.',
+    'edit_subtitle' => 'Update litigation details for this court session.',
+    'calendar_title' => 'Court Calendar',
+    'calendar_subtitle' => 'Interactive schedule of all firm litigation sessions.',
+    'add_hearing' => 'Schedule Hearing',
+    'edit_hearing' => 'Edit Hearing',
+    'view_calendar' => 'Calendar View',
+    'view_list' => 'List View',
+    'back_to_list' => 'Back to Hearings',
+    'total_count' => 'Total',
+    'tbd' => 'TBD',
+    'na' => 'N/A',
+    'related_case' => 'Related Case',
+    'logistics' => 'Court Logistics',
+    'representation' => 'Representation',
+    'outcome_details' => 'Session Outcome',
+    'complete_session' => 'Record Outcome',
+    'mark_completed' => 'Complete Session',
+    'result' => 'Final Result',
+    'summary' => 'Judgment Summary',
+    'assigned_lawyer' => 'Counsel',
+    
+    'stats' => [
+        'total' => 'Total Hearings',
+        'upcoming' => 'Upcoming',
+        'today' => 'Today',
+        'next' => 'Next Hearing',
+        'completed' => 'Completed',
+        'postponed' => 'Postponed',
+    ],
+
+    'table' => [
+        'date' => 'Date & Time',
+        'case' => 'Legal Case',
+        'type' => 'Procedural Type',
+        'court' => 'Jurisdiction / Court',
+        'status' => 'Status',
+        'actions' => 'Actions',
+    ],
+
+    'form' => [
+        'case' => 'Legal Case',
+        'select_case' => 'Select a case...',
+        'title' => 'Session Title',
+        'type' => 'Hearing Type',
+        'date' => 'Hearing Date',
+        'court' => 'Court / Tribunal',
+        'select_court' => 'Select court...',
+        'assigned_to' => 'Assigned Lawyer',
+        'unassigned' => 'Unassigned',
+        'courtroom' => 'Courtroom / Room',
+        'judge' => 'Judge Name',
+        'clerk' => 'Clerk Name',
+        'notes' => 'Procedural Notes',
+        'status' => 'Status',
+        'result' => 'Final Outcome / Result',
+        'summary' => 'Judgment Summary',
+        'next_date' => 'Next Hearing Date',
+        'reason' => 'Postponement Reason',
+        'outcome' => 'Hearing Outcome',
+        'postponement_details' => 'Postponement Details',
+        'select_outcome' => 'Select Outcome...',
+    ],
+
+    'filter' => [
+        'all_statuses' => 'All Statuses',
+        'all_types' => 'All Types',
+        'apply' => 'Apply Filters',
+        'from' => 'From Date',
+        'to' => 'To Date',
+    ],
+
+    'placeholders' => [
+        'title' => 'e.g., First Pleading Session',
+        'notes' => 'Enter any procedural notes or preparation steps...',
+        'result' => 'Enter the final outcome of the session...',
+        'summary' => 'Key highlights or judgment summary...',
+        'courtroom' => 'Room number',
+        'judge' => 'Judge name',
+        'clerk' => 'Clerk name',
+    ],
+
+    'status' => [
+        'scheduled' => 'Scheduled',
+        'completed' => 'Completed',
+        'postponed' => 'Postponed',
+        'canceled' => 'Canceled',
+    ],
+
+    'types' => [
+        'first_session' => 'First Session',
+        'pleading'      => 'Pleading',
+        'deliberation'  => 'Deliberation',
+        'expertise'     => 'Expertise',
+        'witness'       => 'Witness Hearing',
+        'judgment'      => 'Judgment Pronouncement',
+        'appeal'        => 'Appeal',
+        'execution'     => 'Execution',
+        'urgent'        => 'Urgent Hearing',
+    ],
+
+    'outcomes' => [
+        'adjourned' => 'Adjourned',
+        'under_deliberation' => 'Under Deliberation',
+        'judgment_issued' => 'Judgment Issued',
+        'expertise_ordered' => 'Expertise Ordered',
+        'witness_hearing' => 'Witness Hearing',
+        'rejected' => 'Rejected',
+        'accepted' => 'Accepted',
+    ],
+
+    'messages' => [
+        'created' => 'Hearing scheduled successfully.',
+        'updated' => 'Hearing updated successfully.',
+        'deleted' => 'Hearing removed from schedule.',
+        'completed' => 'Hearing marked as completed with outcome.',
+    ],
+
+    'empty' => [
+        'title' => 'No Hearings Found',
+        'subtitle' => 'Start by scheduling your first court session.',
+    ],
+
+    'dashboard' => [
+        'upcoming' => 'Upcoming Hearings',
+        'today' => 'Today\'s Hearings',
+        'empty' => 'No hearings scheduled at the moment.',
+    ],
+];
