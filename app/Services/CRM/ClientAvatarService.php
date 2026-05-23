@@ -28,52 +28,42 @@ class ClientAvatarService
         ];
 
         // Ensure target directories exist inside the private local disk
-        $secureCinDir = "private/clients/cin/{$tenantId}/{$clientUuid}";
-        $secureAvatarDir = "private/clients/avatar/{$tenantId}/{$clientUuid}";
+        $upload = app(\App\Services\Upload\UploadService::class);
+
+        $secureCinCategory = 'clients/cin';
+        $secureAvatarCategory = 'clients/avatar';
 
         // Process Front Card
-        if ($frontPath && Storage::disk('local')->exists($frontPath)) {
-            $frontExtension = pathinfo(Storage::disk('local')->path($frontPath), PATHINFO_EXTENSION) ?: 'jpg';
-            $finalFrontName = "front.{$frontExtension}";
-            $finalFrontPath = "{$secureCinDir}/{$finalFrontName}";
+        if ($frontPath && \Illuminate\Support\Facades\Storage::disk('local')->exists($frontPath)) {
+            $frontExtension = pathinfo(\Illuminate\Support\Facades\Storage::disk('local')->path($frontPath), PATHINFO_EXTENSION) ?: 'jpg';
 
-            // Ensure directory exists before copying
-            Storage::disk('local')->makeDirectory($secureCinDir);
-
-            // Copy to secure permanent storage
-            Storage::disk('local')->copy($frontPath, $finalFrontPath);
+            // Copy to tenant-aware secure storage via UploadService
+            $finalFrontPath = $upload->storeFromDisk('local', $frontPath, $secureCinCategory, $tenantId, 'front.' . $frontExtension);
             $result['cin_front_path'] = $finalFrontPath;
 
-            // Generate avatar by cropping front card
+            // Generate avatar by cropping front card (get a local filesystem path for processing)
             try {
-                $absoluteFrontPath = Storage::disk('local')->path($finalFrontPath);
-                $finalAvatarPath = "{$secureAvatarDir}/avatar.jpg";
-                
-                // Create directory if not exists
-                Storage::disk('local')->makeDirectory($secureAvatarDir);
-                $absoluteAvatarPath = Storage::disk('local')->path($finalAvatarPath);
+                $absoluteFrontPath = $upload->getLocalPathForProcessing($finalFrontPath, $secureCinCategory);
+                $tmpAvatarPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'avatar_' . \Illuminate\Support\Str::uuid()->toString() . '.jpg';
 
-                $this->generateAvatarFromCin($absoluteFrontPath, $absoluteAvatarPath);
+                $this->generateAvatarFromCin($absoluteFrontPath, $tmpAvatarPath);
+
+                // Store avatar into tenant avatar category
+                $finalAvatarPath = $upload->storeFromLocalPath($tmpAvatarPath, $secureAvatarCategory, $tenantId, 'avatar.jpg');
                 $result['avatar_path'] = $finalAvatarPath;
+                @unlink($tmpAvatarPath);
             } catch (Exception $e) {
                 Log::error("ClientAvatarService face cropping failed, falling back to full copy: " . $e->getMessage());
-                // Fallback: Copy full front image as avatar
-                $finalAvatarPath = "{$secureAvatarDir}/avatar.{$frontExtension}";
-                Storage::disk('local')->copy($frontPath, $finalAvatarPath);
+                // Fallback: copy full front image as avatar
+                $finalAvatarPath = $upload->storeFromDisk('local', $frontPath, $secureAvatarCategory, $tenantId, 'avatar.' . $frontExtension);
                 $result['avatar_path'] = $finalAvatarPath;
             }
         }
 
         // Process Back Card
-        if ($backPath && Storage::disk('local')->exists($backPath)) {
-            $backExtension = pathinfo(Storage::disk('local')->path($backPath), PATHINFO_EXTENSION) ?: 'jpg';
-            $finalBackName = "back.{$backExtension}";
-            $finalBackPath = "{$secureCinDir}/{$finalBackName}";
-
-            // Ensure directory exists before copying
-            Storage::disk('local')->makeDirectory($secureCinDir);
-
-            Storage::disk('local')->copy($backPath, $finalBackPath);
+        if ($backPath && \Illuminate\Support\Facades\Storage::disk('local')->exists($backPath)) {
+            $backExtension = pathinfo(\Illuminate\Support\Facades\Storage::disk('local')->path($backPath), PATHINFO_EXTENSION) ?: 'jpg';
+            $finalBackPath = $upload->storeFromDisk('local', $backPath, $secureCinCategory, $tenantId, 'back.' . $backExtension);
             $result['cin_back_path'] = $finalBackPath;
         }
 

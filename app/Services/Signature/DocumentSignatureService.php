@@ -12,6 +12,14 @@ use Illuminate\Support\Facades\DB;
 
 class DocumentSignatureService
 {
+    protected \App\Services\Upload\UploadService $uploadService;
+    protected \App\Services\Storage\FilePathService $filePathService;
+
+    public function __construct()
+    {
+        $this->uploadService = app(\App\Services\Upload\UploadService::class);
+        $this->filePathService = app(\App\Services\Storage\FilePathService::class);
+    }
     /**
      * Create a new signature request for a document.
      */
@@ -53,9 +61,8 @@ class DocumentSignatureService
                 $signatureData = $data['signature_data']; // base64
                 $signatureData = str_replace('data:image/png;base64,', '', $signatureData);
                 $signatureData = str_replace(' ', '+', $signatureData);
-                $filename = 'signatures/' . $request->tenant_id . '/' . $request->uuid . '.png';
-                Storage::disk('local')->put($filename, base64_decode($signatureData));
-                $signaturePath = $filename;
+                $content = base64_decode($signatureData);
+                $signaturePath = $this->uploadService->storeRaw($content, 'signatures', 'png', $request->tenant_id);
             }
 
             // 3. Create Signature Record
@@ -129,10 +136,9 @@ class DocumentSignatureService
             'signatures' => $signatures,
         ]);
 
-        $filename = 'signed_docs/' . $document->tenant_id . '/' . $document->uuid . '_signed.pdf';
-        Storage::disk('local')->put($filename, $pdf->output());
-
-        return $filename;
+        $content = $pdf->output();
+        $path = $this->uploadService->storeRaw($content, 'documents', 'pdf', $document->tenant_id);
+        return $path;
     }
 
     /**
@@ -144,10 +150,9 @@ class DocumentSignatureService
             'document' => $document,
         ]);
 
-        $filename = 'audit-certificates/' . $document->tenant_id . '/' . $document->uuid . '_audit.pdf';
-        Storage::disk('local')->put($filename, $pdf->output());
-
-        return $filename;
+        $content = $pdf->output();
+        $path = $this->uploadService->storeRaw($content, 'documents', 'pdf', $document->tenant_id);
+        return $path;
     }
 
     /**
@@ -177,7 +182,7 @@ class DocumentSignatureService
      */
     public function generateFileHash(string $path, string $disk = 'local'): string
     {
-        $content = Storage::disk($disk)->get($path);
+        $content = \Illuminate\Support\Facades\Storage::disk($disk)->get($path);
         return hash('sha256', $content);
     }
     
@@ -186,11 +191,12 @@ class DocumentSignatureService
      */
     public function verifyIntegrity(DocumentSignature $signature): bool
     {
-        if (!Storage::disk('local')->exists($signature->signed_pdf_path)) {
+        $disk = $signature->storage_disk ?? app(\App\Services\Storage\StorageResolverService::class)->resolve('documents');
+        if (!\Illuminate\Support\Facades\Storage::disk($disk)->exists($signature->signed_pdf_path)) {
             return false;
         }
 
-        $currentHash = $this->generateFileHash($signature->signed_pdf_path);
+        $currentHash = $this->generateFileHash($signature->signed_pdf_path, $disk);
         return hash_equals($signature->signature_hash, $currentHash);
     }
 }

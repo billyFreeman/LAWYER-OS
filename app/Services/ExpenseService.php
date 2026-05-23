@@ -5,20 +5,25 @@ namespace App\Services;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Repositories\ExpenseRepository;
+use App\Services\Upload\UploadService;
 use Illuminate\Support\Facades\Auth as AuthFacade;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class ExpenseService extends BaseService
 {
+    protected UploadService $uploadService;
+
     public function __construct(
         protected ExpenseRepository        $repository,
         protected ExpenseAnalyticsService  $analytics,
-    ) {}
+        UploadService $uploadService,
+    ) {
+        $this->uploadService = $uploadService;
+    }
 
     // ─────────────────────────────────────────────
     // List
@@ -123,10 +128,7 @@ class ExpenseService extends BaseService
      */
     public function uploadReceipt(UploadedFile $file, int $tenantId): string
     {
-        $directory = "tenants/{$tenantId}/receipts";
-        $filename  = Str::uuid() . '.' . $file->getClientOriginalExtension();
-
-        return $file->storeAs($directory, $filename, 'local');
+        return $this->uploadService->storeUploadedFile($file, 'private', $tenantId);
     }
 
     /**
@@ -135,8 +137,10 @@ class ExpenseService extends BaseService
     public function deleteReceipt(Expense $expense): void
     {
         if ($expense->hasReceipt()) {
-            Storage::disk('local')->delete($expense->receipt_path);
-            $expense->update(['receipt_path' => null]);
+            $deleted = $this->uploadService->delete($expense->receipt_path);
+            if ($deleted) {
+                $expense->update(['receipt_path' => null]);
+            }
         }
     }
 

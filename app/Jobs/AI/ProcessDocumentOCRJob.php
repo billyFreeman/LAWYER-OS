@@ -49,14 +49,9 @@ class ProcessDocumentOCRJob implements ShouldQueue
             $document->ai_processing_status = \App\Enums\DocumentAIStatus::Processing;
             $document->save();
 
-            $filePath = \Illuminate\Support\Facades\Storage::disk('local')->path($document->file_path);
-
-            if (!file_exists($filePath)) {
-                $filePath = storage_path('app/' . $document->file_path);
-                if (!file_exists($filePath)) {
-                    $filePath = $document->file_path; // Fallback to raw string path if base is already absolute
-                }
-            }
+            $upload = app(\App\Services\Upload\UploadService::class);
+            $storagePath = $document->storage_path ?? $document->file_path;
+            $filePath = $upload->getLocalPathForProcessing($storagePath, 'documents');
 
             // 1. Quota Audit Check
             $limiter->checkQuota($this->tenantId, 'ocr', [

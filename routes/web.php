@@ -98,6 +98,10 @@ Route::group(['prefix' => '{locale}', 'middleware' => 'setlocale'], function () 
         Route::post('/documents', [\App\Http\Controllers\Web\DocumentController::class, 'store'])->name('documents.store');
         Route::get('/documents/{document}', [\App\Http\Controllers\Web\DocumentController::class, 'show'])->name('documents.show');
         Route::get('/documents/{document}/download', [\App\Http\Controllers\Web\DocumentController::class, 'download'])->name('documents.download');
+        // Signed temporary download route for external access via DocumentUrlService
+        Route::get('/documents/{document}/download-signed', [\App\Http\Controllers\Web\DocumentController::class, 'download'])
+            ->name('documents.download.signed')
+            ->middleware('signed');
 
         Route::post('/cases/{case}/preview-document', [\App\Http\Controllers\Web\LegalCaseController::class, 'previewDocument'])->name('cases.preview-document');
 

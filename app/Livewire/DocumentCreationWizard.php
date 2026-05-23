@@ -418,12 +418,10 @@ class DocumentCreationWizard extends Component
         try {
             $tenantId = auth()->user()->tenant_id;
             
-            $disk = \Illuminate\Support\Facades\Config::get('legal.documents_disk', 'local');
-            $filename = \Illuminate\Support\Str::slug($this->documentTitle) . '_' . time() . '.txt';
+            $uploadService = app(\App\Services\Upload\UploadService::class);
             $caseIdFolder = $this->selectedCaseId ? $this->selectedCaseId : 'general';
-            $storagePath = "documents/{$tenantId}/{$caseIdFolder}/{$filename}";
-            
-            \Illuminate\Support\Facades\Storage::disk($disk)->put($storagePath, $this->editorContent);
+            $filename = \Illuminate\Support\Str::slug($this->documentTitle) . '_' . time() . '.txt';
+            $storagePath = $uploadService->storeRaw($this->editorContent, 'documents', 'txt', $tenantId);
 
             $doc = Document::create([
                 'tenant_id'   => $tenantId,
@@ -432,7 +430,10 @@ class DocumentCreationWizard extends Component
                 'name'        => $this->documentTitle,
                 'original_name' => $this->documentTitle . '.txt',
                 'file_path'   => $storagePath,
-                'disk'        => $disk,
+                'storage_path'=> $storagePath,
+                'disk'        => app(\App\Services\Storage\StorageResolverService::class)->resolve('documents'),
+                'storage_disk'=> app(\App\Services\Storage\StorageResolverService::class)->resolve('documents'),
+                'storage_provider' => app(\App\Services\Storage\StorageResolverService::class)->provider('documents'),
                 'mime_type'   => 'text/plain',
                 'size'        => strlen($this->editorContent),
                 'is_generated' => true,

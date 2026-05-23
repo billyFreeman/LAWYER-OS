@@ -24,5 +24,33 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn (\Illuminate\Http\Request $request) => route('login', ['locale' => $request->segment(1) ?: 'en']));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->render(function (\Throwable $e, \Illuminate\Http\Request $request) {
+            if ($request->is('api/*')) {
+                $status = 500;
+                $message = $e->getMessage() ?: 'An error occurred';
+                $errors = [];
+
+                if ($e instanceof \Illuminate\Validation\ValidationException) {
+                    $status = 422;
+                    $errors = $e->errors();
+                    $message = 'Validation failed';
+                } elseif ($e instanceof \Illuminate\Auth\AuthenticationException) {
+                    $status = 401;
+                    $message = 'Unauthenticated';
+                } elseif ($e instanceof \Illuminate\Http\Exceptions\ThrottleRequestsException) {
+                    $status = 429;
+                    $message = 'Too many requests';
+                } elseif ($e instanceof \Symfony\Component\HttpKernel\Exception\NotFoundHttpException) {
+                    $status = 404;
+                    $message = 'Resource not found';
+                } elseif ($e instanceof \Illuminate\Auth\Access\AuthorizationException || $e instanceof \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException) {
+                    $status = 403;
+                    $message = 'Forbidden';
+                } elseif ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+                    $status = $e->getStatusCode();
+                }
+
+                return \App\Http\Responses\ApiResponse::error($message, $status, $errors);
+            }
+        });
     })->create();

@@ -13,10 +13,8 @@ class BrandingAssetService extends BaseService
      */
     public function storeLogo(UploadedFile $file, int $tenantId): string
     {
-        $filename = 'logo_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
-        $path = "branding/{$tenantId}/{$filename}";
-        
-        return Storage::disk('public')->putFileAs("branding/{$tenantId}", $file, $filename);
+        $upload = app(\App\Services\Upload\UploadService::class);
+        return $upload->storeUploadedFile($file, 'branding', $tenantId);
     }
 
     /**
@@ -24,10 +22,8 @@ class BrandingAssetService extends BaseService
      */
     public function storeStamp(UploadedFile $file, int $tenantId): string
     {
-        $filename = 'stamp_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
-        $path = "branding/{$tenantId}/{$filename}";
-        
-        return Storage::disk('local')->putFileAs("branding/{$tenantId}", $file, $filename);
+        $upload = app(\App\Services\Upload\UploadService::class);
+        return $upload->storeUploadedFile($file, 'branding', $tenantId);
     }
 
     /**
@@ -35,9 +31,7 @@ class BrandingAssetService extends BaseService
      */
     public function storeSignature(UploadedFile $file, int $tenantId): string
     {
-        $filename = 'signature_' . Str::random(10) . '.' . $file->getClientOriginalExtension();
-        $path = "branding/{$tenantId}/{$filename}";
-        
-        return Storage::disk('local')->putFileAs("branding/{$tenantId}", $file, $filename);
+        $upload = app(\App\Services\Upload\UploadService::class);
+        return $upload->storeUploadedFile($file, 'branding', $tenantId);
     }
 }
