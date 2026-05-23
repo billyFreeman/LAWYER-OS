@@ -4,12 +4,32 @@ namespace App\Services;
 
 use App\Models\Document;
 use App\Models\LegalCase;
+use App\Services\Storage\FilePathService;
+use App\Services\Storage\StorageResolverService;
+use App\Services\Upload\UploadService;
+use App\Services\DocumentLifecycle\DocumentLifecycleManagerInterface;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use App\Jobs\Documents\DocumentProcessingPipelineJob;
 
 class DocumentService extends BaseService
 {
+    protected StorageResolverService $storageResolver;
+    protected FilePathService $filePathService;
+    protected UploadService $uploadService;
+    protected DocumentLifecycleManagerInterface $lifecycle;
+
+    public function __construct(
+        StorageResolverService $storageResolver,
+        FilePathService $filePathService,
+        UploadService $uploadService,
+        DocumentLifecycleManagerInterface $lifecycle
+    ) {
+        $this->storageResolver = $storageResolver;
+        $this->filePathService = $filePathService;
+        $this->uploadService = $uploadService;
+        $this->lifecycle = $lifecycle;
+    }
     /**
      * Store a new document and its physical file.
      * 
@@ -26,26 +46,50 @@ class DocumentService extends BaseService
             // SECURITY: Use the case's tenant_id if tenant() helper is null (e.g. SuperAdmin)
             $tenantId = tenant() ?? $case->tenant_id;
 
-            // 1. Generate unique filename to prevent overwrites
-            $filename = Str::uuid() . '.' . $file->getClientOriginalExtension();
-            
-            // 2. Define storage path: documents/{tenant_id}/{case_id}/
-            $storagePath = "documents/{$tenantId}/{$caseId}";
-            
-            // 3. Store file physically on 'local' disk (private)
-            $path = $file->storeAs($storagePath, $filename, 'local');
+            // 1. Determine safe extension and filename
+            $origName = $file->getClientOriginalName();
+            $extension = pathinfo($origName, PATHINFO_EXTENSION) ?: $file->getClientOriginalExtension();
+            $extension = $this->filePathService->sanitizeExtension($extension) ?? '';
+            $filename = $this->filePathService->generateFilename($extension);
 
-            // 4. Persist metadata to DB
+            // 2. Store file through the centralized upload service to preserve tenant isolation and resolver behavior.
+            $path = $this->uploadService->storeUploadedFile($file, 'documents', $tenantId);
+            $diskName = $this->storageResolver->resolve('documents');
+
+            // 3. Compute checksum (sha256) where possible
+            $checksum = null;
+            try {
+                $realPath = $file->getRealPath();
+                if ($realPath && file_exists($realPath)) {
+                    $checksum = hash_file('sha256', $realPath);
+                } else {
+                    $checksum = hash('sha256', $file->get());
+                }
+            } catch (\Throwable $e) {
+                $checksum = null;
+            }
+
+            // Resolve storage provider driver
+            $storageProvider = $this->storageResolver->provider('documents');
+
+            // 5. Persist metadata to DB (preserve existing fields for backward compatibility)
             $document = new Document([
-                'case_id'       => $caseId,
-                'name'          => $data['name'],
-                'original_name' => $file->getClientOriginalName(),
-                'file_path'     => $path,
-                'size'          => $file->getSize(),
-                'mime_type'     => $file->getMimeType(),
-                'disk'          => 'local',
-                'is_generated'  => $data['is_generated'] ?? false,
-                'template_id'   => $data['template_id'] ?? null,
+                'case_id'           => $caseId,
+                'name'              => $data['name'],
+                'original_name'     => $origName,
+                'original_filename' => $origName,
+                'file_path'         => $path,
+                'storage_path'      => $path,
+                'size'              => $file->getSize(),
+                'mime_type'         => $file->getClientMimeType(),
+                'extension'         => $extension,
+                'disk'              => $diskName,
+                'storage_disk'      => $diskName,
+                'storage_provider'  => $storageProvider,
+                'checksum'          => $checksum,
+                'visibility'        => 'private',
+                'is_generated'      => $data['is_generated'] ?? false,
+                'template_id'       => $data['template_id'] ?? null,
             ]);
 
             // Security: Manually set sensitive fields
@@ -54,6 +98,11 @@ class DocumentService extends BaseService
             $document->tenant_id = $tenantId;
 
             $document->save();
+
+            $this->lifecycle->markUploaded($document);
+
+            // Dispatch async processing pipeline (OCR, AI, indexing) in background
+            DocumentProcessingPipelineJob::dispatch($document->id);
 
             // 5. Log Activity for the Case
             if ($case) {

@@ -82,13 +82,14 @@ class SignatureController extends Controller
     public function downloadSigned(string $locale, string $uuid)
     {
         $signature = \App\Models\DocumentSignature::with('document')->where('uuid', $uuid)->firstOrFail();
-        
-        $path = $signature->signed_file_path;
-        
-        if (!\Illuminate\Support\Facades\Storage::disk('local')->exists($path)) {
+        $path = $signature->storage_path ?? $signature->signed_file_path;
+
+        $upload = app(\App\Services\Upload\UploadService::class);
+        if (! $upload->existsOnAny($path)) {
             abort(404, 'الملف غير موجود.');
         }
 
-        return \Illuminate\Support\Facades\Storage::disk('local')->download($path, "SIGNED_" . $signature->document->name . ".pdf");
+        $local = $upload->getLocalPathForProcessingAny($path);
+        return response()->download($local, "SIGNED_" . $signature->document->name . ".pdf");
     }
 }

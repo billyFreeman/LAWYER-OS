@@ -8,6 +8,8 @@ use App\Models\Document;
 use App\Models\Client;
 use App\Services\DocumentService;
 use App\Services\DocumentGeneratorService;
+use App\Services\Storage\StorageResolverService;
+use App\Services\DocumentAccessLoggerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Config;
@@ -16,7 +18,9 @@ class DocumentController extends Controller
 {
     public function __construct(
         protected DocumentService $service,
-        protected DocumentGeneratorService $generatorService
+        protected DocumentGeneratorService $generatorService,
+        protected StorageResolverService $storageResolver,
+        protected DocumentAccessLoggerService $accessLogger
     ) {}
 
     /**
@@ -137,20 +141,23 @@ class DocumentController extends Controller
     public function show($locale, Document $document)
     {
         $this->authorize('view', $document);
+        $upload = app(\App\Services\Upload\UploadService::class);
 
-        $disk = $document->disk ?? Config::get('legal.documents_disk', 'local');
-        if (empty($document->file_path) || !Storage::disk($disk)->exists($document->file_path)) {
+        $path = $document->storage_path ?? $document->file_path;
+        if (empty($path) || ! $upload->existsOnAny($path)) {
             abort(404, 'File not found on storage.');
         }
 
         // 🛡️ Audit Log: Viewed
         app(\App\Services\LegalAuditService::class)->log('document_viewed', $document);
+        // Access logging (queued)
+        $this->accessLogger->log($document, 'viewed');
 
         $content = null;
         $isText = str_contains($document->mime_type, 'text') || str_contains($document->mime_type, 'plain');
 
         if ($isText) {
-            $content = Storage::disk($disk)->get($document->file_path);
+            $content = $upload->getOnAny($path);
         }
 
         $document->load(['case.client', 'uploader']);
@@ -166,22 +173,22 @@ class DocumentController extends Controller
         // 🛡️ Authorization Check (Policy ensures same tenant)
         $this->authorize('view', $document);
 
-        // Ensure we use the correct disk from DB
-        $disk = $document->disk ?? Config::get('legal.documents_disk', 'local');
+        // Ensure we use the correct disk from DB or fallback resolver
+        $upload = app(\App\Services\Upload\UploadService::class);
+        $path = $document->storage_path ?? $document->file_path;
 
-        if (empty($document->file_path) || !Storage::disk($disk)->exists($document->file_path)) {
+        if (empty($path) || ! $upload->existsOnAny($path)) {
             abort(404, 'File not found on storage.');
         }
 
         // 🛡️ Audit Log: Downloaded
         app(\App\Services\LegalAuditService::class)->log('document_downloaded', $document);
+        // Access logging (queued)
+        $this->accessLogger->log($document, 'downloaded');
 
-        return Storage::disk($disk)->download(
-            $document->file_path, 
-            $document->original_name ?? $document->name,
-            [
-                'Cache-Control' => 'no-store, no-cache',
-            ]
-        );
+        $local = $upload->getLocalPathForProcessingAny($path);
+        return response()->download($local, $document->original_name ?? $document->name, [
+            'Cache-Control' => 'no-store, no-cache',
+        ]);
     }
 }

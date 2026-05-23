@@ -24,15 +24,17 @@ class ExpenseController extends Controller
 
         abort_unless($expense->hasReceipt(), 404, __('expenses.receipt.not_found'));
 
+        $upload = app(\App\Services\Upload\UploadService::class);
+
         abort_unless(
-            Storage::disk('local')->exists($expense->receipt_path),
+            $upload->existsOnAny($expense->receipt_path),
             404,
             __('expenses.receipt.file_missing')
         );
 
         $filename  = basename($expense->receipt_path);
-        $mimeType  = Storage::disk('local')->mimeType($expense->receipt_path);
-        $content   = Storage::disk('local')->get($expense->receipt_path);
+        $mimeType  = $upload->mimeTypeOnAny($expense->receipt_path) ?? 'application/octet-stream';
+        $content   = $upload->getOnAny($expense->receipt_path);
 
         return response($content, 200, [
             'Content-Type'        => $mimeType,

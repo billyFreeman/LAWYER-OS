@@ -24,12 +24,10 @@ foreach ($docs as $doc) {
         $tenantId = $doc->tenant_id;
         $caseId = $doc->case_id ?? 'general';
         $filename = Str::slug($doc->name) . '_' . time() . '.txt';
-        $storagePath = "documents/{$tenantId}/{$caseId}/{$filename}";
-        
-        Storage::disk($disk)->put($storagePath, $content);
-        
+        $storagePath = (app(\App\Services\Upload\UploadService::class))->storeRaw($content, 'documents', 'txt', $tenantId);
+
         $doc->file_path = $storagePath;
-        $doc->disk = $disk;
+        $doc->disk = app(\App\Services\Storage\StorageResolverService::class)->resolve('documents');
         $doc->mime_type = 'text/plain';
         $doc->size = strlen($content);
         $doc->save();

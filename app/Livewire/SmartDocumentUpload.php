@@ -7,7 +7,7 @@ use App\Models\LegalCase;
 use App\Models\Court;
 use Livewire\Component;
 use Livewire\WithFileUploads;
-use Illuminate\Support\Facades\Storage;
+use App\Services\Upload\UploadService;
 use Illuminate\Support\Str;
 
 class SmartDocumentUpload extends Component
@@ -60,11 +60,9 @@ class SmartDocumentUpload extends Component
         $originalName = $this->file->getClientOriginalName();
         $extension = $this->file->getClientOriginalExtension();
 
-        // 1. Store File securely
-        $path = $this->file->storeAs(
-            "tenants/{$tenantId}/documents", 
-            Str::uuid() . '.' . $extension
-        );
+        // 1. Store File securely through a shared upload service.
+        $uploadService = app(UploadService::class);
+        $path = $uploadService->storeUploadedFile($this->file, 'documents', $tenantId);
 
         // 2. Create Document
         $document = new Document();

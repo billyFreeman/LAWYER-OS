@@ -184,11 +184,15 @@ class ClientController extends Controller
 
         \Illuminate\Support\Facades\Log::info('streamSecureFile processing', ['client_id' => $client->id, 'type' => $type, 'path' => $path]);
 
-        if (!$path || !\Illuminate\Support\Facades\Storage::disk('local')->exists($path)) {
-            \Illuminate\Support\Facades\Log::error('streamSecureFile abort 404', ['path' => $path, 'exists' => \Illuminate\Support\Facades\Storage::disk('local')->exists($path ?? '')]);
+        $upload = app(\App\Services\Upload\UploadService::class);
+        $category = $type === 'avatar' ? 'clients/avatar' : 'clients/cin';
+
+        if (!$path || ! $upload->existsOnAny($path)) {
+            \Illuminate\Support\Facades\Log::error('streamSecureFile abort 404', ['path' => $path]);
             abort(404, 'File not found.');
         }
 
-        return response()->file(\Illuminate\Support\Facades\Storage::disk('local')->path($path));
+        $local = $upload->getLocalPathForProcessingAny($path);
+        return response()->file($local);
     }
 }

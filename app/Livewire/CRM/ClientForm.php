@@ -118,7 +118,8 @@ class ClientForm extends Component
             'cin_front' => 'image|mimes:jpeg,png,jpg,webp|max:12288'
         ]);
 
-        $this->uploadedFrontPath = $this->cin_front->store('private/client-intake', 'local');
+        $tenantId = auth()->user()->tenant_id;
+        $this->uploadedFrontPath = app(\App\Services\Upload\UploadService::class)->storeUploadedFile($this->cin_front, 'private', $tenantId);
         $this->processingStage = 1;
     }
 
@@ -131,7 +132,8 @@ class ClientForm extends Component
             'cin_back' => 'image|mimes:jpeg,png,jpg,webp|max:12288'
         ]);
 
-        $this->uploadedBackPath = $this->cin_back->store('private/client-intake', 'local');
+        $tenantId = auth()->user()->tenant_id;
+        $this->uploadedBackPath = app(\App\Services\Upload\UploadService::class)->storeUploadedFile($this->cin_back, 'private', $tenantId);
         $this->processingStage = 1;
     }
 
@@ -146,9 +148,9 @@ class ClientForm extends Component
         $image = str_replace(' ', '+', $image);
         $imageName = 'capture_front_' . time() . '.png';
         
-        $path = 'private/client-intake/' . $imageName;
-        Storage::disk('local')->put($path, base64_decode($image));
-        $this->uploadedFrontPath = $path;
+        $tenantId = auth()->user()->tenant_id;
+        $content = base64_decode($image);
+        $this->uploadedFrontPath = app(\App\Services\Upload\UploadService::class)->storeRaw($content, 'private', 'png', $tenantId);
         $this->processingStage = 1;
     }
 
@@ -160,9 +162,9 @@ class ClientForm extends Component
         $image = str_replace(' ', '+', $image);
         $imageName = 'capture_back_' . time() . '.png';
         
-        $path = 'private/client-intake/' . $imageName;
-        Storage::disk('local')->put($path, base64_decode($image));
-        $this->uploadedBackPath = $path;
+        $tenantId = auth()->user()->tenant_id;
+        $content = base64_decode($image);
+        $this->uploadedBackPath = app(\App\Services\Upload\UploadService::class)->storeRaw($content, 'private', 'png', $tenantId);
         $this->processingStage = 1;
     }
 

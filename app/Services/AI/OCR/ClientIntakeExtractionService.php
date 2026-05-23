@@ -27,12 +27,8 @@ class ClientIntakeExtractionService
      */
     public function extractTextWithTesseract(string $filePath): string
     {
-        $absolutePath = Storage::disk('local')->path($filePath);
-
-        if (!file_exists($absolutePath)) {
-            // Fallback for absolute paths
-            $absolutePath = $filePath;
-        }
+        $upload = app(\App\Services\Upload\UploadService::class);
+        $absolutePath = $upload->getLocalPathForProcessingAny($filePath);
 
         Log::info("Running real local Tesseract OCR on path: {$absolutePath}");
 
@@ -51,10 +47,8 @@ class ClientIntakeExtractionService
      */
     public function extractWithGemini(string $filePath, string $type, string $face = 'front'): array
     {
-        $absolutePath = Storage::disk('local')->path($filePath);
-        if (!file_exists($absolutePath)) {
-            $absolutePath = $filePath;
-        }
+        $upload = app(\App\Services\Upload\UploadService::class);
+        $absolutePath = $upload->getLocalPathForProcessingAny($filePath);
 
         Log::info("Confidence escalation: Running real Gemini multimodal vision parsing on {$absolutePath} for type: {$type}, face: {$face}");
 

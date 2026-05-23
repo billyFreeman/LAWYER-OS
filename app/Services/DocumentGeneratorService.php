@@ -5,8 +5,9 @@ namespace App\Services;
 use App\Models\Document;
 use App\Models\DocumentTemplate;
 use App\Models\LegalCase;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Config;
+use App\Services\Upload\UploadService;
+use App\Services\Storage\StorageResolverService;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Mpdf\Mpdf;
@@ -100,15 +101,12 @@ class DocumentGeneratorService extends BaseService
             $pdfOutput = $mpdf->Output('', 'S');
             Log::debug("mPDF output received. Size: " . strlen($pdfOutput));
 
-            // 5. Define Storage details using Abstraction
-            $disk = Config::get('legal.documents_disk', 'local');
-            $filename = Str::slug($template->name) . '_' . time() . '.pdf';
+            // 5. Store using UploadService abstraction (tenant path normalization)
             $tenantId = $case->tenant_id;
-            $storagePath = "documents/{$tenantId}/{$caseId}/{$filename}";
+            $uploadService = app(UploadService::class);
+            $storagePath = $uploadService->storeRaw($pdfOutput, 'documents', 'pdf', $tenantId);
+            $disk = app(StorageResolverService::class)->resolve('documents');
 
-            // 6. Store file physically
-            Log::debug("Storing PDF to disk: {$disk} at {$storagePath}");
-            Storage::disk($disk)->put($storagePath, $pdfOutput);
 
             // 7. Save Document metadata with Immutable Snapshotting
             $document = new Document([
@@ -117,6 +115,9 @@ class DocumentGeneratorService extends BaseService
                 'name'              => $template->name,
                 'original_name'     => $template->name . ".pdf",
                 'file_path'         => $storagePath,
+                'storage_path'      => $storagePath,
+                'storage_disk'      => $disk,
+                'storage_provider'  => app(StorageResolverService::class)->provider('documents'),
                 'is_generated'      => true,
                 'template_id'       => $template->id,
                 'template_version_id' => $version ? $version->id : null,

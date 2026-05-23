@@ -49,8 +49,8 @@ class GenerateInvoicePdfJob implements ShouldQueue
                 'tenant' => $tenant,
             ]);
 
-            $filename = 'invoices/' . $this->billing->tenant_id . '/' . $this->billing->invoice_number . '.pdf';
-            Storage::disk('local')->put($filename, $pdf->output());
+            $upload = app(\App\Services\Upload\UploadService::class);
+            $filename = $upload->storeRaw($pdf->output(), 'invoices', 'pdf', $this->billing->tenant_id);
 
             Log::channel('queue')->info("Generated PDF for Invoice: {$this->billing->invoice_number}");
         } catch (\Exception $e) {
