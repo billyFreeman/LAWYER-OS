@@ -1,59 +1,116 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# LexMorocco
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Practice management for Moroccan law firms: clients, cases, hearings, documents, invoices and expenses in one application, with an AI pipeline that reads scanned court papers and pulls the case data out of them.
 
-## About Laravel
+Laravel 12, Livewire, MySQL, Redis queues. Arabic and English interface, RTL supported.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## What it does
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- **Clients** — client records with types, duplicate detection, avatars, and secure streaming of client files.
+- **Cases** — case files with parties, claims, custom fields, events and per-case billing.
+- **Hearings and calendar** — hearing scheduling, court day view, hearing outcomes, reminders, and a calendar with drag-to-reschedule.
+- **Documents** — a document workspace, template-based generation, PDF rendering, signed download links, and an e-signature flow with a public signing wizard and a public verification page.
+- **Money** — invoices with PDF output, payments, case expenses, and a financial workspace with reports.
+- **Plans and subscriptions** — plans, subscriptions, billing invoices, and per-plan feature gating.
+- **Super admin** — tenant approval and rejection, plus AI usage analytics.
+- **AI** — OCR of scanned documents, structured extraction, document drafting and clause generation, a review screen where the lawyer confirms what the model extracted, and a daily briefing.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Architecture
 
-## Learning Laravel
+Standard Laravel layering: controller or Livewire component → service → repository → model, with form requests, policies, enums, events and listeners, and queued jobs.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+**Multi-tenancy.** One database, `tenant_id` on the tenant-scoped tables, a `BelongsToTenant` trait with a global scope, a `set.tenant` middleware that resolves the tenant from the logged-in user, and a `TenantAwareJob` trait that restores tenant context inside queued jobs. A `super_admin` role manages tenants from outside the normal scope.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+**Queues.** Jobs run on named queues — `high`, `notifications`, `documents`, `analytics`, `ai`. Redis is the default queue, cache and session driver, and Horizon is available for monitoring. `config/queues.php` holds the queue definitions; `config/features.php` holds the feature flags (mobile API, Redis AI queue, websockets, signed URLs, Meilisearch — all off by default). `deployment/supervisor/lexmorocco-worker.conf` is the supervisor unit used in production: eight `queue:work` processes over those five queues.
 
-## Laravel Sponsors
+**Storage boundaries.** `docs/architecture/upload-boundaries.md` sets out the rule that all upload writes go through `App\Services\Upload\UploadService`, so tenant-scoped paths and storage rules stay in one place.
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+**AI.** `AIOrchestratorService` sits in front of `AIProviderManager`, which resolves a provider: `GeminiProvider` (Google Generative Language API, `gemini-2.5-flash` by default) or `FakeAIProvider` for local work and tests. Structured extraction uses the API's `responseSchema`, so the model returns JSON in a fixed shape instead of prose. OCR text passes through `PromptSanitizerService` before it reaches the model, `AIUsageLimiter` enforces per-tenant quotas, and requests are recorded in `ai_request_logs`, with generation and approval audits alongside.
 
-### Premium Partners
+## The document pipeline
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+This is the part worth reading.
 
-## Contributing
+1. A document is uploaded and `ProcessDocumentOCRJob` picks it up on the `ai` queue.
+2. `UploadService` resolves a local path for the file, and `AIUsageLimiter` checks the tenant's quota.
+3. `OCRPipelineService` runs the Python worker as a subprocess:
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+   ```
+   python python/ocr_worker/main.py --file <path> --lang ara+fra
+   ```
 
-## Code of Conduct
+   It uses `Symfony\Component\Process\Process` with an argument array, so nothing is shell-interpolated, with a 180 second timeout.
+4. `python/ocr_worker/main.py` preprocesses the image with OpenCV (grayscale, Gaussian blur, Otsu threshold, deskew by `minAreaRect`), runs Tesseract with the `ara+fra` language pair, and returns the mean word confidence from `image_to_data`. PDFs that already carry a text layer are read with `pypdf` instead of OCR. It prints one JSON object: `{text, confidence, pages, detected_language}`.
+5. The text is sanitized and stored on the document, together with the confidence, the page list and the detected language.
+6. `AnalyzeLegalDocumentJob` sends the text to Gemini with a JSON schema and gets back structured entities: the parties and their lawyers, CIN, court, chamber, case number, judgment number, hearing, filing and judgment dates, amounts, penalties, appeal and execution deadlines, procedural status.
+7. `LegalEntityExtractionService` writes the summary in the language the application is running in — formal Moroccan Arabic, French or English — and the rest of the fields come back as structured JSON.
+8. Nothing is applied automatically. The extraction lands in a review screen, the lawyer confirms or corrects the fields, and the confirmation is written to an audit table.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Requirements
 
-## Security Vulnerabilities
+- PHP 8.2+ and Composer
+- Node 20+ and npm
+- MySQL 8 (SQLite works for local development; `.env.example` ships with it)
+- Redis for queues, cache and sessions
+- Python 3.9+ with `pytesseract`, `opencv-python`, `Pillow`, `numpy` and `pypdf` (see `python/ocr_worker/requirements.txt`)
+- The Tesseract binary with Arabic and French language data (`tesseract-ocr`, `tesseract-ocr-ara`, `tesseract-ocr-fra` on Debian and Ubuntu)
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Setup
 
-## License
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+npm install
+npm run build
+php artisan serve
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Queue workers, in a second terminal:
+
+```bash
+php artisan queue:work redis --queue=high,notifications,documents,analytics,ai --sleep=3 --tries=3
+# or, with Horizon installed and configured:
+php artisan horizon
+```
+
+## Configuration
+
+The values that matter beyond the Laravel defaults:
+
+| Variable | Purpose |
+| --- | --- |
+| `AI_PROVIDER` | `gemini` (default) or `fake` |
+| `GEMINI_API_KEY` | Google AI Studio key used by the Gemini provider |
+| `PYTHON_PATH` | Python interpreter for the OCR worker, for example `/usr/bin/python3`. Defaults to `python`. |
+| `DB_*`, `REDIS_*` | Database and queue, cache and session connections |
+| `FEATURE_MOBILE_API` | Turns on the `/api/v1` routes (Sanctum) |
+| `FEATURE_REDIS_AI_QUEUE`, `FEATURE_WEBSOCKETS`, `FEATURE_SIGNED_URLS`, `FEATURE_MEILISEARCH`, `FEATURE_HORIZON` | Optional subsystems, all off by default |
+
+## API
+
+A JSON API for a mobile client lives under `/api/v1`, behind `FEATURE_MOBILE_API`. It covers authentication (Sanctum), dashboard statistics, hearings, the document vault, uploads, AI job polling, clients, cases, document generation and preview, AI document intelligence, tasks, notifications and invoices. It is disabled by default.
+
+## Tests
+
+```bash
+php artisan test
+```
+
+Feature tests cover authentication, clients, cases, tasks, invoices, notifications, the onboarding wizard and the AI endpoints.
+
+## What is finished and what is not
+
+Working: the web application end to end — clients, cases, hearings, documents, invoices, expenses, subscriptions, the signature flow, and the OCR to Gemini extraction pipeline with human review.
+
+Not finished, or deliberately limited:
+
+- The OCR worker is a one-shot CLI script called per file, not a long-running service. There is no worker pool in front of it.
+- Scanned PDFs fall back to OCR on the first page only. A PDF that fails both the text layer and OCR returns placeholder text instead of failing loudly.
+- The mobile API is complete enough to run a client against, but it is off by default and no released app uses it yet.
+- Billing runs against a mock checkout. No live payment gateway is wired in.
+- Notifications are in-app and email. WhatsApp delivery exists as a briefing status but no WhatsApp channel is connected.
+- No CI pipeline is committed.
+- `scratch/` holds ad-hoc scripts used to verify concurrency and query counts during development. They are not part of the application and are not run by it.
+- The repository still tracks a few build artifacts under `bootstrap/cache/` that should be generated at deploy time, not committed.
