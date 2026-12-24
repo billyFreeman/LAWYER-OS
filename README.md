@@ -110,7 +110,8 @@ Not finished, or deliberately limited:
 - Scanned PDFs fall back to OCR on the first page only. A PDF that fails both the text layer and OCR returns placeholder text instead of failing loudly.
 - The mobile API is complete enough to run a client against, but it is off by default and no released app uses it yet.
 - Billing runs against a mock checkout. No live payment gateway is wired in.
-- Notifications are in-app and email. WhatsApp delivery exists as a briefing status but no WhatsApp channel is connected.
+- Notifications are in-app and email, and hearing reminders go out on those channels. WhatsApp is a stub: `toWhatsApp()` returns an empty array, the delivery status is modelled, and no WhatsApp Business API driver is wired up.
+- Planned, not built: a WhatsApp channel connected to the AI, so it answers clients' questions directly and reminds the lawyer of the agenda when a hearing or a deadline falls due. Nothing of that exists yet — the AI answers inside the app, not on WhatsApp, and no reminder is delivered over WhatsApp.
 - No CI pipeline is committed.
 - `scratch/` holds ad-hoc scripts used to verify concurrency and query counts during development. They are not part of the application and are not run by it.
 - The repository still tracks a few build artifacts under `bootstrap/cache/` that should be generated at deploy time, not committed.
