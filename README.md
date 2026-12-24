@@ -84,6 +84,8 @@ npm run build
 php artisan serve
 ```
 
+`migrate --seed` creates demo accounts: a super admin, a tenant admin, a lawyer and a client. Their passwords are not fixed. Each account reads an env var (`SEED_SUPER_ADMIN_PASSWORD`, `SEED_TENANT_ADMIN_PASSWORD`, `SEED_LAWYER_PASSWORD`, `SEED_CLIENT_PASSWORD`) and, when that is unset, generates a random password and prints it once while the seeder runs, so copy it from the terminal. The seeders refuse to run when `APP_ENV` is production.
+
 Queue workers, in a second terminal:
 
 ```bash
