@@ -6,14 +6,14 @@ Laravel 12, Livewire, MySQL, Redis queues. Arabic and English interface, RTL sup
 
 ## What it does
 
-- **Clients** — client records with types, duplicate detection, avatars, and secure streaming of client files.
-- **Cases** — case files with parties, claims, custom fields, events and per-case billing.
-- **Hearings and calendar** — hearing scheduling, court day view, hearing outcomes, reminders, and a calendar with drag-to-reschedule.
-- **Documents** — a document workspace, template-based generation, PDF rendering, signed download links, and an e-signature flow with a public signing wizard and a public verification page.
-- **Money** — invoices with PDF output, payments, case expenses, and a financial workspace with reports.
-- **Plans and subscriptions** — plans, subscriptions, billing invoices, and per-plan feature gating.
-- **Super admin** — tenant approval and rejection, plus AI usage analytics.
-- **AI** — OCR of scanned documents, structured extraction, document drafting and clause generation, a review screen where the lawyer confirms what the model extracted, and a daily briefing.
+- **Clients**: client records with types, duplicate detection, avatars, and secure streaming of client files.
+- **Cases**: case files with parties, claims, custom fields, events and per-case billing.
+- **Hearings and calendar**: hearing scheduling, court day view, hearing outcomes, reminders, and a calendar with drag-to-reschedule.
+- **Documents**: a document workspace, template-based generation, PDF rendering, signed download links, and an e-signature flow with a public signing wizard and a public verification page.
+- **Money**: invoices with PDF output, payments, case expenses, and a financial workspace with reports.
+- **Plans and subscriptions**: plans, subscriptions, billing invoices, and per-plan feature gating.
+- **Super admin**: tenant approval and rejection, plus AI usage analytics.
+- **AI**: OCR of scanned documents, structured extraction, document drafting and clause generation, a review screen where the lawyer confirms what the model extracted, and a daily briefing.
 
 ## Architecture
 
@@ -21,7 +21,7 @@ Standard Laravel layering: controller or Livewire component → service → repo
 
 **Multi-tenancy.** One database, `tenant_id` on the tenant-scoped tables, a `BelongsToTenant` trait with a global scope, a `set.tenant` middleware that resolves the tenant from the logged-in user, and a `TenantAwareJob` trait that restores tenant context inside queued jobs. A `super_admin` role manages tenants from outside the normal scope.
 
-**Queues.** Jobs run on named queues — `high`, `notifications`, `documents`, `analytics`, `ai`. Redis is the default queue, cache and session driver, and Horizon is available for monitoring. `config/queues.php` holds the queue definitions; `config/features.php` holds the feature flags (mobile API, Redis AI queue, websockets, signed URLs, Meilisearch — all off by default). `deployment/supervisor/lexmorocco-worker.conf` is the supervisor unit used in production: eight `queue:work` processes over those five queues.
+**Queues.** Jobs run on named queues: `high`, `notifications`, `documents`, `analytics`, `ai`. Redis is the default queue, cache and session driver, and Horizon is available for monitoring. `config/queues.php` holds the queue definitions; `config/features.php` holds the feature flags (mobile API, Redis AI queue, websockets, signed URLs, Meilisearch, all off by default). `deployment/supervisor/lexmorocco-worker.conf` is the supervisor unit used in production: eight `queue:work` processes over those five queues.
 
 **Storage boundaries.** `docs/architecture/upload-boundaries.md` sets out the rule that all upload writes go through `App\Services\Upload\UploadService`, so tenant-scoped paths and storage rules stay in one place.
 
@@ -43,7 +43,7 @@ This is the part worth reading.
 4. `python/ocr_worker/main.py` preprocesses the image with OpenCV (grayscale, Gaussian blur, Otsu threshold, deskew by `minAreaRect`), runs Tesseract with the `ara+fra` language pair, and returns the mean word confidence from `image_to_data`. PDFs that already carry a text layer are read with `pypdf` instead of OCR. It prints one JSON object: `{text, confidence, pages, detected_language}`.
 5. The text is sanitized and stored on the document, together with the confidence, the page list and the detected language.
 6. `AnalyzeLegalDocumentJob` sends the text to Gemini with a JSON schema and gets back structured entities: the parties and their lawyers, CIN, court, chamber, case number, judgment number, hearing, filing and judgment dates, amounts, penalties, appeal and execution deadlines, procedural status.
-7. `LegalEntityExtractionService` writes the summary in the language the application is running in — formal Moroccan Arabic, French or English — and the rest of the fields come back as structured JSON.
+7. `LegalEntityExtractionService` writes the summary in the language the application is running in, formal Moroccan Arabic, French or English, and the rest of the fields come back as structured JSON.
 8. Nothing is applied automatically. The extraction lands in a review screen, the lawyer confirms or corrects the fields, and the confirmation is written to an audit table.
 
 ## Requirements
@@ -102,7 +102,7 @@ Feature tests cover authentication, clients, cases, tasks, invoices, notificatio
 
 ## What is finished and what is not
 
-Working: the web application end to end — clients, cases, hearings, documents, invoices, expenses, subscriptions, the signature flow, and the OCR to Gemini extraction pipeline with human review.
+Working: the web application end to end: clients, cases, hearings, documents, invoices, expenses, subscriptions, the signature flow, and the OCR to Gemini extraction pipeline with human review.
 
 Not finished, or deliberately limited:
 
@@ -111,7 +111,7 @@ Not finished, or deliberately limited:
 - The mobile API is complete enough to run a client against, but it is off by default and no released app uses it yet.
 - Billing runs against a mock checkout. No live payment gateway is wired in.
 - Notifications are in-app and email, and hearing reminders go out on those channels. WhatsApp is a stub: `toWhatsApp()` returns an empty array, the delivery status is modelled, and no WhatsApp Business API driver is wired up.
-- Planned, not built: a WhatsApp channel connected to the AI, so it answers clients' questions directly and reminds the lawyer of the agenda when a hearing or a deadline falls due. Nothing of that exists yet — the AI answers inside the app, not on WhatsApp, and no reminder is delivered over WhatsApp.
+- Planned, not built: a WhatsApp channel connected to the AI, so it answers clients' questions directly and reminds the lawyer of the agenda when a hearing or a deadline falls due. Nothing of that exists yet. The AI answers inside the app, not on WhatsApp, and no reminder is delivered over WhatsApp.
 - No CI pipeline is committed.
 - `scratch/` holds ad-hoc scripts used to verify concurrency and query counts during development. They are not part of the application and are not run by it.
 - The repository still tracks a few build artifacts under `bootstrap/cache/` that should be generated at deploy time, not committed.
