@@ -15,6 +15,23 @@ Laravel 12, Livewire, MySQL, Redis queues. Arabic and English interface, RTL sup
 - **Super admin**: tenant approval and rejection, plus AI usage analytics.
 - **AI**: OCR of scanned documents, structured extraction, document drafting and clause generation, a review screen where the lawyer confirms what the model extracted, and a daily briefing.
 
+## Repository layout
+
+| Path | What is there |
+| --- | --- |
+| `app/` | Application code: models, services, jobs, Livewire components, policies, HTTP layer |
+| `config/` | Configuration, including the AI provider, queues, feature flags and legal prompts |
+| `database/` | Migrations, factories and seeders (Moroccan courts, plans, document templates) |
+| `deployment/` | Supervisor unit for the queue workers |
+| `docs/` | Architecture notes, audits, the branch strategy and the API collection. Not loaded by the app |
+| `lang/` | Arabic and English translations |
+| `python/ocr_worker/` | The OCR worker that `OCRPipelineService` runs as a subprocess |
+| `resources/` | Blade and Livewire views, plus the Vite entry points |
+| `routes/` | Web routes and the versioned API routes |
+| `scratch/` | Ad-hoc debugging and verification scripts. Not loaded by the app |
+| `scripts/` | One-off maintenance scripts |
+| `tests/` | PHPUnit feature tests |
+
 ## Architecture
 
 Standard Laravel layering: controller or Livewire component → service → repository → model, with form requests, policies, enums, events and listeners, and queued jobs.
@@ -50,7 +67,7 @@ This is the part worth reading.
 
 - PHP 8.2+ and Composer
 - Node 20+ and npm
-- MySQL 8 (SQLite works for local development; `.env.example` ships with it)
+- MySQL 8 (the app also runs on SQLite if you change `DB_CONNECTION`, but MySQL is what it is built against)
 - Redis for queues, cache and sessions
 - Python 3.9+ with `pytesseract`, `opencv-python`, `Pillow`, `numpy` and `pypdf` (see `python/ocr_worker/requirements.txt`)
 - The Tesseract binary with Arabic and French language data (`tesseract-ocr`, `tesseract-ocr-ara`, `tesseract-ocr-fra` on Debian and Ubuntu)
